@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "seeded_from": "Ishara prototype phrase board (public/ishara.html PHRASES array) — no invented signs",
+  "note": "Entries are everyday phrases from the prototype. The avatar fingerspells them letter by letter; no handshape is claimed beyond what the prototype shows.",
+  "entries": [
+    {
+      "word": "Hello",
+      "bangla": "হ্যালো",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Thank you",
+      "bangla": "ধন্যবাদ",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Please",
+      "bangla": "দয়া করে",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Yes",
+      "bangla": "হ্যাঁ",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "No",
+      "bangla": "না",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Help me",
+      "bangla": "আমাকে সাহায্য করুন",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "I need water",
+      "bangla": "আমার পানি দরকার",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Where is the toilet?",
+      "bangla": "টয়লেট কোথায়?",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "I am deaf",
+      "bangla": "আমি বধির",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Please write it down",
+      "bangla": "দয়া করে লিখে দিন",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "How much is this?",
+      "bangla": "এটার দাম কত?",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "I need a doctor",
+      "bangla": "আমার ডাক্তার দরকার",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Call my family",
+      "bangla": "আমার পরিবারকে কল করুন",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "I am lost",
+      "bangla": "আমি হারিয়ে গেছি",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Wait a moment",
+      "bangla": "একটু অপেক্ষা করুন",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "I don't understand",
+      "bangla": "আমি বুঝতে পারছি না",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Can you repeat that?",
+      "bangla": "আবার বলবেন কি?",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "Good morning",
+      "bangla": "শুভ সকাল",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "See you later",
+      "bangla": "পরে দেখা হবে",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    },
+    {
+      "word": "I love you",
+      "bangla": "আমি তোমাকে ভালোবাসি",
+      "source": "prototype",
+      "notes": "Fingerspelled letter by letter by the avatar."
+    }
+  ]
+}
