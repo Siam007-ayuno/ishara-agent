@@ -1,0 +1,930 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Ishara — Sign Language Interpreter Prototype</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<style>
+  :root{
+    --bg:#eef2ee; --panel:#ffffff; --panel2:#e3ebe2; --ink:#12211a; --muted:#4c5f55;
+    --line:#c9d6ca; --accent:#0d6e4f; --accent-ink:#ffffff; --amber:#e8a020;
+    --stage:#0c1712; --stage-ink:#f2f7f2; --danger:#b3372a;
+    --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0a120e; --panel:#121e17; --panel2:#18281e; --ink:#eef5ef; --muted:#a7bcae;
+      --line:#26392d; --accent:#2ea87a; --accent-ink:#06130c; --amber:#f0b13e;
+      --stage:#060d09; --stage-ink:#f2f7f2; --danger:#e06a5b;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  button,input,select{font:inherit}
+  button{cursor:pointer;min-height:44px}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 18px 64px}
+
+  /* header */
+  header.top{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;padding:14px 0 20px}
+  .brand h1{margin:0;font-size:clamp(2.4rem,6vw,4rem);line-height:.95;letter-spacing:-.02em;font-weight:800}
+  .brand h1 .dot{color:var(--amber)}
+  .brand p{margin:8px 0 0;color:var(--muted);font-size:1.05rem;max-width:34rem}
+  .brand p b{color:var(--ink)}
+  .status{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);
+    border-radius:999px;padding:10px 16px;font-weight:600;font-size:.92rem}
+  .status .pip{width:11px;height:11px;border-radius:50%;background:var(--muted);flex:none}
+  .status.live .pip{background:var(--accent)}
+  .status.err .pip{background:var(--danger)}
+
+  /* layout */
+  .grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .card h2{margin:0 0 6px;font-size:1.35rem;letter-spacing:-.01em}
+  .card .sub{margin:0 0 16px;color:var(--muted);line-height:1.5}
+  section{margin-top:18px}
+
+  /* camera stage */
+  .stage{position:relative;background:var(--stage);border-radius:14px;overflow:hidden;aspect-ratio:4/3}
+  .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .stage video{transform:scaleX(-1)}
+  .stage canvas{transform:scaleX(-1)}
+  .stage .placeholder{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;
+    align-items:center;justify-content:center;color:var(--stage-ink);text-align:center;padding:24px}
+  .stage .placeholder .big{font-size:1.5rem;font-weight:750}
+  .stage .placeholder p{margin:0;color:#b9cdc0;max-width:26rem;line-height:1.5}
+  .detected{position:absolute;top:14px;left:14px;background:rgba(6,13,9,.82);color:#fff;
+    border-radius:14px;padding:10px 16px;display:none;align-items:center;gap:14px}
+  .detected.on{display:flex}
+  .detected .letter{font-size:3rem;font-weight:800;line-height:1;color:var(--amber)}
+  .detected .meta{font-size:.85rem;color:#cfe0d4;line-height:1.45}
+  .holdbar{position:absolute;left:0;bottom:0;height:8px;background:var(--amber);width:0%}
+  .stage-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);
+    border-radius:999px;padding:10px 20px;font-weight:700}
+  .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .btn.amber{background:var(--amber);color:#241a02;border-color:var(--amber)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn:active{transform:translateY(1px)}
+  .privacy{margin:12px 0 0;color:var(--muted);font-size:.9rem;line-height:1.5}
+
+  /* transcript */
+  .transcript{background:var(--stage);color:var(--stage-ink);border-radius:14px;
+    min-height:150px;padding:20px;font-size:clamp(1.6rem,4vw,2.3rem);font-weight:750;
+    line-height:1.25;word-break:break-word;letter-spacing:.01em}
+  .transcript .empty{color:#8fa89a;font-size:1.15rem;font-weight:600;line-height:1.5}
+  .transcript .caret{display:inline-block;width:.55em;height:1em;background:var(--amber);
+    vertical-align:-.12em;margin-left:4px;animation:blink 1.1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  @media (prefers-reduced-motion: reduce){.transcript .caret{animation:none}}
+  .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+  .lang{display:flex;gap:0;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .lang button{border:0;background:transparent;color:var(--muted);padding:10px 18px;font-weight:700}
+  .lang button.on{background:var(--accent);color:var(--accent-ink)}
+
+  /* demo hand */
+  .demo-letters{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .demo-letters button{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--ink);font-weight:800;font-size:1.05rem;padding:0}
+  .demo-letters button.on{background:var(--amber);border-color:var(--amber);color:#241a02}
+
+  /* avatar / reverse */
+  .avatar-stage{background:radial-gradient(120% 90% at 50% 26%,#1d3326 0%,var(--stage) 64%);
+    border-radius:14px;display:flex;flex-direction:column;align-items:center;padding:10px 10px 4px}
+  .avatar-stage svg{width:min(320px,84vw);height:auto;
+    filter:drop-shadow(0 16px 22px rgba(0,0,0,.45))}
+  .avatar-letter{font-size:2.6rem;font-weight:800;color:var(--amber);line-height:1;min-height:1em}
+  .avatar-desc{color:#b9cdc0;text-align:center;min-height:2.6em;padding:4px 12px 12px;line-height:1.45}
+  .type-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .type-row input{flex:1 1 220px;min-height:48px;border:1px solid var(--line);border-radius:12px;
+    background:var(--panel2);color:var(--ink);padding:10px 16px;font-size:1.05rem}
+  .progress{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;margin-top:14px}
+  .progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+
+  /* phrases */
+  .phrases{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+  .phrase{text-align:left;border:1px solid var(--line);background:var(--panel2);color:var(--ink);
+    border-radius:14px;padding:14px 16px}
+  .phrase b{display:block;font-size:1.02rem}
+  .phrase span{color:var(--muted);font-size:.92rem}
+  .phrase:active{background:var(--amber);color:#241a02}
+  .phrase:active span{color:#4a3a08}
+
+  /* alphabet */
+  .alpha{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .alpha .cell{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--panel2)}
+  .alpha .cell b{font-size:1.5rem;color:var(--accent)}
+  .alpha .cell p{margin:4px 0 0;color:var(--muted);font-size:.88rem;line-height:1.45}
+  .alpha .cell .tag{display:inline-block;margin-top:8px;font-size:.72rem;font-weight:800;
+    letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px;
+    background:var(--accent);color:var(--accent-ink)}
+  .alpha .cell .tag.motion{background:var(--amber);color:#241a02}
+
+  /* pitch / limits */
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+  .cols h3{margin:0 0 8px;font-size:1.08rem}
+  .cols p,.cols li{color:var(--muted);line-height:1.6}
+  .cols ul{margin:0;padding-left:1.15rem}
+  .cols p{margin:0}
+  footer{margin-top:28px;color:var(--muted);font-size:.92rem;line-height:1.6;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <h1>Ishara<span class="dot">.</span></h1>
+      <p><b>Sign to speech, speech to sign</b> — a working fingerspelling
+      interpreter prototype (ASL-style handshapes today), on the road to
+      Bangla Sign Language (BdSL), which almost no tool serves yet.</p>
+    </div>
+    <div class="status" id="status"><span class="pip"></span><span id="statusText">Camera off</span></div>
+  </header>
+
+  <!-- ============ SIGN -> TEXT / SPEECH ============ -->
+  <div class="grid">
+    <div class="card">
+      <h2>1 · Show a sign</h2>
+      <p class="sub">Hold a fingerspelling letter steady in front of the camera.
+      When the amber bar fills, the letter is added to your message.</p>
+
+      <div class="stage" id="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="placeholder" id="placeholder">
+          <div class="big">Your hand goes here</div>
+          <p>Start the camera and hold up a letter — try <b>L</b>, <b>V</b>, <b>W</b> or <b>Y</b> first, they read best.</p>
+        </div>
+        <div class="detected" id="detected">
+          <div class="letter" id="detLetter">–</div>
+          <div class="meta"><span id="detConf"></span><br><span id="detAlt"></span></div>
+        </div>
+        <div class="holdbar" id="holdbar"></div>
+      </div>
+
+      <div class="stage-actions">
+        <button class="btn primary" id="camBtn">Start camera</button>
+        <button class="btn" id="demoBtn">No camera? Try the demo hand</button>
+      </div>
+      <div id="demoBox" hidden>
+        <p class="privacy"><b>Demo hand:</b> tap a letter and it runs through the same
+        hold-to-confirm pipeline as the camera — handy for stage demos and testing.</p>
+        <div class="demo-letters" id="demoLetters"></div>
+      </div>
+      <p class="privacy">Privacy: hand tracking runs <b>on this device</b> (MediaPipe Hands).
+      No video is uploaded or stored anywhere.</p>
+    </div>
+
+    <div class="card">
+      <h2>Your message</h2>
+      <p class="sub">Letters you sign appear here. Then speak it out loud.</p>
+      <div class="transcript" id="transcript"><span class="empty">Nothing signed yet — your words will appear here, big and clear.</span></div>
+      <div class="row">
+        <button class="btn amber" id="speakBtn">🔊 Speak it</button>
+        <div class="lang" role="group" aria-label="Speech language">
+          <button id="langEn" class="on">English</button>
+          <button id="langBn">বাংলা</button>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn" id="spaceBtn">Space</button>
+        <button class="btn" id="backBtn">⌫ Delete</button>
+        <button class="btn" id="clearBtn">Clear</button>
+        <button class="btn" id="copyBtn">Copy</button>
+      </div>
+      <p class="privacy" id="copyNote"></p>
+    </div>
+  </div>
+
+  <!-- ============ SPEECH / TEXT -> SIGN ============ -->
+  <section class="card">
+    <h2>2 · Reply in sign</h2>
+    <p class="sub">Type (or speak) a reply and the hand fingerspells it back, letter by letter.</p>
+    <div class="grid">
+      <div>
+        <div class="avatar-stage">
+          <svg id="avatarSvg" viewBox="0 0 300 320" role="img" aria-label="Animated hand showing sign letters"></svg>
+          <div class="avatar-letter" id="avatarLetter"></div>
+          <div class="avatar-desc" id="avatarDesc">Type something and press “Sign it”.</div>
+        </div>
+        <div class="progress"><i id="signProgress"></i></div>
+      </div>
+      <div>
+        <div class="type-row" style="margin-top:0">
+          <input id="replyInput" type="text" placeholder="e.g. HELLO, THANK YOU, your name…" autocomplete="off" />
+        </div>
+        <div class="row">
+          <button class="btn primary" id="signBtn">Sign it</button>
+          <button class="btn" id="micBtn">🎙 Speak instead</button>
+          <button class="btn" id="stopSignBtn" disabled>Stop</button>
+        </div>
+        <div class="row">
+          <button class="btn quick">HELLO</button>
+          <button class="btn quick">THANK YOU</button>
+          <button class="btn quick">PLEASE</button>
+          <button class="btn quick">SAIF</button>
+        </div>
+        <p class="privacy" id="micNote"></p>
+        <p class="privacy">Speed: one letter every 0.85s — slow enough to read,
+        fast enough for a name or a short reply. J and Z are motion letters;
+        the hand sweeps to show the movement.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PHRASE BOARD ============ -->
+  <section class="card">
+    <h2>3 · Everyday phrases</h2>
+    <p class="sub">Tap a phrase and Ishara says it out loud — for the moments
+    fingerspelling is too slow. Speech language follows the English / বাংলা toggle above.</p>
+    <div class="phrases" id="phrases"></div>
+  </section>
+
+  <!-- ============ ALPHABET ============ -->
+  <section class="card">
+    <h2>Fingerspelling alphabet</h2>
+    <p class="sub">How to form each letter. <b>Reads now</b> = the camera classifier
+    recognises it in this prototype. <b>Motion</b> = the letter moves, so it needs
+    the sequence model in the next version.</p>
+    <div class="alpha" id="alpha"></div>
+  </section>
+
+  <!-- ============ HONEST LIMITS / ROADMAP ============ -->
+  <section class="card">
+    <h2>Where this prototype stands</h2>
+    <p class="sub">Honest version — what works today, and what the real product needs.</p>
+    <div class="cols">
+      <div>
+        <h3>Works today</h3>
+        <ul>
+          <li>Live on-device hand tracking — 21 landmarks per hand, drawn on your video</li>
+          <li>Rule-based recognition of static fingerspelling letters, hold-to-confirm</li>
+          <li>Text-to-speech in English and Bangla</li>
+          <li>Two-way: typed/spoken replies fingerspelled back by the avatar hand</li>
+          <li>20-phrase speech board for everyday situations</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Known limits</h3>
+        <ul>
+          <li>Similar fists (A / S / T, M / N) can be confused — best guess + alternatives are shown</li>
+          <li>J and Z need motion; full sign language also uses face, space and grammar — none of that is captured yet</li>
+          <li>Good light and a plain background help a lot</li>
+          <li>This is fingerspelling (ASL-style handshapes), not full BdSL conversation</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Next version</h3>
+        <ul>
+          <li>Record a BdSL dataset with Deaf signers in Bangladesh — almost no tool serves BdSL today</li>
+          <li>Train a landmark-sequence classifier (common words, not just letters)</li>
+          <li>Add facial-expression landmarks — they carry grammar in sign languages</li>
+          <li>Offline phone app, so it works in a clinic, classroom or rickshaw with no network</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Ishara prototype · Hand tracking by MediaPipe Hands, running locally in your browser ·
+    Built to be tested: sign a letter, hear it spoken, type a reply, watch it signed back.
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ================= data ================= */
+/* pose: curl per finger [thumb,index,middle,ring,pinky] 0=open 1=folded,
+   spread = finger fan, rot = whole-hand rotation deg, cross = R-style crossed
+   fingers, thumb = thumb direction deg (0 = up, negative = out to the side),
+   under = thumb tucked behind the folded fingers (E / M / N) */
+var LETTERS = {
+  A:{pose:[.25,1,1,1,1],spread:.1,rot:0,thumb:-16,desc:"Fist, thumb resting up along the side."},
+  B:{pose:[1,0,0,0,0],spread:.05,rot:0,desc:"Four fingers up together, thumb folded across the palm."},
+  C:{pose:[.4,.38,.38,.38,.38],spread:.25,rot:0,thumb:-30,desc:"Hand curved like holding a cup — the letter C shape."},
+  D:{pose:[.55,0,1,1,1],spread:.1,rot:0,thumb:38,desc:"Index up; middle, ring, pinky touch the thumb tip."},
+  E:{pose:[1,1,1,1,1],spread:.05,rot:0,under:true,desc:"All fingers folded tight, thumb tucked under."},
+  F:{pose:[.42,.5,0,0,0],spread:.3,rot:0,thumb:-18,desc:"Index and thumb touch in a circle; other three fingers up."},
+  G:{pose:[.6,0,1,1,1],spread:.1,rot:-85,thumb:-2,desc:"Index pointing sideways, thumb parallel below it."},
+  H:{pose:[.6,0,0,1,1],spread:.05,rot:-85,thumb:0,desc:"Index and middle pointing sideways together."},
+  I:{pose:[1,1,1,1,0],spread:.1,rot:0,desc:"Fist with only the pinky up."},
+  J:{pose:[1,1,1,1,0],spread:.1,rot:0,motion:"sweep",desc:"Pinky up, then sweep a J curve in the air. (Motion letter)"},
+  K:{pose:[0,0,0,1,1],spread:.45,rot:0,thumb:14,desc:"Index and middle up in a V, thumb tip between them."},
+  L:{pose:[0,0,1,1,1],spread:.1,rot:0,thumb:-78,desc:"Thumb out, index up — an L shape."},
+  M:{pose:[1,1,1,1,1],spread:.05,rot:0,under:true,desc:"Three fingers folded over the thumb."},
+  N:{pose:[1,1,1,1,1],spread:.05,rot:0,under:true,desc:"Two fingers folded over the thumb."},
+  O:{pose:[.55,.62,.62,.62,.62],spread:.15,rot:0,thumb:22,desc:"All fingertips meet the thumb — an O shape."},
+  P:{pose:[0,0,0,1,1],spread:.45,rot:150,thumb:18,desc:"Like K, but pointing down."},
+  Q:{pose:[.6,0,1,1,1],spread:.1,rot:170,thumb:-2,desc:"Like G, but pointing down."},
+  R:{pose:[1,0,0,1,1],spread:.05,rot:0,cross:true,desc:"Index and middle up, crossed over each other."},
+  S:{pose:[.85,1,1,1,1],spread:.05,rot:0,desc:"Fist, thumb folded across the front of the fingers."},
+  T:{pose:[.15,1,1,1,1],spread:.05,rot:0,thumb:10,desc:"Fist, thumb tip poking up between index and middle."},
+  U:{pose:[1,0,0,1,1],spread:.02,rot:0,desc:"Index and middle up, pressed together."},
+  V:{pose:[1,0,0,1,1],spread:.55,rot:0,desc:"Index and middle up in a wide V."},
+  W:{pose:[1,0,0,0,1],spread:.45,rot:0,desc:"Index, middle and ring up, spread apart."},
+  X:{pose:[1,.68,1,1,1],spread:.1,rot:0,desc:"Index up and hooked like a claw."},
+  Y:{pose:[0,1,1,1,0],spread:.1,rot:0,thumb:-62,desc:"Thumb and pinky out, middle fingers folded."},
+  Z:{pose:[1,0,1,1,1],spread:.1,rot:0,motion:"zigzag",desc:"Index up, draw a Z in the air. (Motion letter)"}
+};
+var READS_NOW = "ABCDFIKLORUVWY"; /* classifier-supported static letters */
+
+var PHRASES = [
+  ["Hello","হ্যালো"],["Thank you","ধন্যবাদ"],["Please","দয়া করে"],["Yes","হ্যাঁ"],["No","না"],
+  ["Help me","আমাকে সাহায্য করুন"],["I need water","আমার পানি দরকার"],
+  ["Where is the toilet?","টয়লেট কোথায়?"],["I am deaf","আমি বধির"],
+  ["Please write it down","দয়া করে লিখে দিন"],["How much is this?","এটার দাম কত?"],
+  ["I need a doctor","আমার ডাক্তার দরকার"],["Call my family","আমার পরিবারকে কল করুন"],
+  ["I am lost","আমি হারিয়ে গেছি"],["Wait a moment","একটু অপেক্ষা করুন"],
+  ["I don't understand","আমি বুঝতে পারছি না"],["Can you repeat that?","আবার বলবেন কি?"],
+  ["Good morning","শুভ সকাল"],["See you later","পরে দেখা হবে"],["I love you","আমি তোমাকে ভালোবাসি"]
+];
+
+/* ================= state ================= */
+var message = "", lang = "en";
+var $ = function(id){ return document.getElementById(id); };
+
+function setStatus(text, cls){
+  $("statusText").textContent = text;
+  $("status").className = "status" + (cls ? " " + cls : "");
+}
+
+/* ================= speech ================= */
+function speak(text){
+  if(!text || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  var u = new SpeechSynthesisUtterance(text);
+  u.lang = lang === "bn" ? "bn-BD" : "en-US";
+  u.rate = 0.95;
+  var voices = speechSynthesis.getVoices();
+  for(var i=0;i<voices.length;i++){
+    if(voices[i].lang && voices[i].lang.toLowerCase().indexOf(lang === "bn" ? "bn" : "en") === 0){
+      u.voice = voices[i]; break;
+    }
+  }
+  speechSynthesis.speak(u);
+}
+if("speechSynthesis" in window) speechSynthesis.getVoices();
+
+$("langEn").onclick = function(){ lang="en"; $("langEn").classList.add("on"); $("langBn").classList.remove("on"); };
+$("langBn").onclick = function(){ lang="bn"; $("langBn").classList.add("on"); $("langEn").classList.remove("on"); };
+
+/* ================= transcript ================= */
+function renderMessage(){
+  var t = $("transcript");
+  if(!message){
+    t.innerHTML = '<span class="empty">Nothing signed yet — your words will appear here, big and clear.</span>';
+  } else {
+    t.textContent = message;
+    var c = document.createElement("span"); c.className = "caret"; t.appendChild(c);
+  }
+}
+function addLetter(ch){ message += ch; renderMessage(); }
+$("spaceBtn").onclick = function(){ if(message && !message.endsWith(" ")) addLetter(" "); };
+$("backBtn").onclick = function(){ message = message.slice(0,-1); renderMessage(); };
+$("clearBtn").onclick = function(){ message = ""; renderMessage(); };
+$("speakBtn").onclick = function(){ speak(message.trim()); };
+$("copyBtn").onclick = function(){
+  if(!message) return;
+  var done = function(){ $("copyNote").textContent = "Copied: “" + message.trim() + "”"; };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(message.trim()).then(done, function(){ $("copyNote").textContent = message.trim(); });
+  } else { $("copyNote").textContent = message.trim(); }
+};
+
+/* ================= hold-to-confirm pipeline =================
+   Both the camera classifier and the demo hand feed candidates here.
+   A letter must stay stable HOLD_MS before it is committed. */
+var HOLD_MS = 900, COOLDOWN_MS = 700;
+var candidate = null, candidateSince = 0, lastCommit = 0, lastCommitted = null;
+
+function feedCandidate(letter, confidence, alternatives){
+  var now = performance.now();
+  var det = $("detected");
+  if(!letter){
+    candidate = null; det.classList.remove("on"); $("holdbar").style.width = "0%";
+    return;
+  }
+  det.classList.add("on");
+  $("detLetter").textContent = letter;
+  $("detConf").textContent = confidence ? ("Confidence " + Math.round(confidence*100) + "%") : "Demo hand";
+  $("detAlt").textContent = alternatives && alternatives.length ? ("Could also be " + alternatives.join(" / ")) : "Hold steady…";
+
+  if(letter !== candidate){ candidate = letter; candidateSince = now; }
+  var held = now - candidateSince;
+  $("holdbar").style.width = Math.min(100, held / HOLD_MS * 100) + "%";
+
+  /* commit once per hold; same letter again needs a brief release (candidate change or gap) */
+  if(held >= HOLD_MS && now - lastCommit > COOLDOWN_MS && letter !== lastCommitted){
+    addLetter(letter);
+    lastCommit = now; lastCommitted = letter;
+    candidateSince = now; /* restart bar */
+    if(navigator.vibrate) navigator.vibrate(30);
+  }
+  if(letter !== lastCommitted) { /* allow re-commit after showing a different letter */ }
+}
+setInterval(function(){
+  /* if hand leaves frame, allow same letter again */
+  if(!candidate) lastCommitted = null;
+}, 400);
+
+/* ================= classifier (rule-based, static letters) =================
+   Landmarks: 0 wrist; thumb 1-4; index 5-8; middle 9-12; ring 13-16; pinky 17-20 */
+function dist(a,b){ var dx=a.x-b.x, dy=a.y-b.y; return Math.sqrt(dx*dx+dy*dy); }
+
+function classify(lm){
+  var wrist = lm[0];
+  function extended(tip, pip){ return dist(lm[tip], wrist) > dist(lm[pip], wrist) * 1.12; }
+  function curlRatio(tip, mcp){ /* 1 = straight, low = folded */
+    var straight = dist(lm[mcp], wrist) + dist(lm[tip], lm[mcp]);
+    return straight ? dist(lm[tip], wrist) / straight : 0;
+  }
+  var idx = extended(8,6), mid = extended(12,10), ring = extended(16,14), pinky = extended(20,18);
+  /* thumb out = tip far from pinky knuckle relative to hand size */
+  var handSize = dist(lm[0], lm[9]) || 0.001;
+  var thumbOut = dist(lm[4], lm[17]) / handSize > 1.05;
+  var pattern = [idx,mid,ring,pinky].map(function(b){return b?"1":"0";}).join("");
+
+  /* C / O: everything half-curved, fingertips near thumb */
+  var avgCurl = (curlRatio(8,5)+curlRatio(12,9)+curlRatio(16,13)+curlRatio(20,17))/4;
+  var tipsToThumb = (dist(lm[8],lm[4])+dist(lm[12],lm[4]))/2/handSize;
+  if(pattern !== "1111" && avgCurl > 0.55 && avgCurl < 0.92 && !idx && !mid){
+    if(tipsToThumb < 0.55) return {letter:"O", conf:0.72, alt:["C"]};
+    return {letter:"C", conf:0.7, alt:["O"]};
+  }
+
+  switch(pattern){
+    case "1111": return thumbOut ? {letter:"B",conf:0.6,alt:["W"]} : {letter:"B",conf:0.88,alt:[]};
+    case "1110": return {letter:"W",conf:0.9,alt:["B"]};
+    case "0111": return {letter:"F",conf:0.88,alt:[]};
+    case "1100": {
+      var spread = dist(lm[8],lm[12])/handSize;
+      var crossed = lm[8].x > lm[12].x; /* mirrored view handled by raw coords consistently */
+      if(crossed && spread < 0.35) return {letter:"R",conf:0.7,alt:["U","V"]};
+      if(thumbOut && spread > 0.3) return {letter:"K",conf:0.66,alt:["V"]};
+      return spread > 0.42 ? {letter:"V",conf:0.9,alt:["U"]} : {letter:"U",conf:0.88,alt:["V"]};
+    }
+    case "1000":
+      return thumbOut ? {letter:"L",conf:0.92,alt:["D"]} : {letter:"D",conf:0.82,alt:["L"]};
+    case "0001":
+      return thumbOut ? {letter:"Y",conf:0.92,alt:["I"]} : {letter:"I",conf:0.9,alt:["Y"]};
+    case "0000":
+      return thumbOut ? {letter:"A",conf:0.68,alt:["S","T"]} : {letter:"S",conf:0.62,alt:["A","T"]};
+    case "0100": return {letter:"D",conf:0.45,alt:["L"]};
+    default: return null;
+  }
+}
+
+/* ================= camera + MediaPipe ================= */
+var video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
+var stream = null, hands = null, rafId = null, sending = false;
+var CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+function drawLandmarks(lm){
+  var w = overlay.width = video.videoWidth || 640;
+  var h = overlay.height = video.videoHeight || 480;
+  octx.clearRect(0,0,w,h);
+  octx.lineWidth = Math.max(3, w/160); octx.strokeStyle = "#f0b13e"; octx.lineCap = "round";
+  CONNECTIONS.forEach(function(c){
+    octx.beginPath();
+    octx.moveTo(lm[c[0]].x*w, lm[c[0]].y*h);
+    octx.lineTo(lm[c[1]].x*w, lm[c[1]].y*h);
+    octx.stroke();
+  });
+  octx.fillStyle = "#ffffff";
+  lm.forEach(function(p){
+    octx.beginPath(); octx.arc(p.x*w, p.y*h, Math.max(3,w/180), 0, Math.PI*2); octx.fill();
+  });
+}
+
+function onResults(res){
+  if(res.multiHandLandmarks && res.multiHandLandmarks.length){
+    var lm = res.multiHandLandmarks[0];
+    drawLandmarks(lm);
+    var r = classify(lm);
+    if(r) feedCandidate(r.letter, r.conf, r.alt); else feedCandidate(null);
+    setStatus("Hand detected — hold a letter steady", "live");
+  } else {
+    octx.clearRect(0,0,overlay.width,overlay.height);
+    feedCandidate(null);
+    setStatus("Camera live — show your hand", "live");
+  }
+}
+
+function loop(){
+  if(!stream) return;
+  if(!sending && video.readyState >= 2 && hands){
+    sending = true;
+    hands.send({image: video}).then(function(){ sending = false; },
+      function(){ sending = false; });
+  }
+  rafId = requestAnimationFrame(loop);
+}
+
+function stopCamera(){
+  if(rafId) cancelAnimationFrame(rafId);
+  if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
+  video.srcObject = null;
+  octx.clearRect(0,0,overlay.width,overlay.height);
+  $("placeholder").style.display = "flex";
+  feedCandidate(null);
+  $("camBtn").textContent = "Start camera";
+  setStatus("Camera off");
+}
+
+$("camBtn").onclick = function(){
+  if(stream){ stopCamera(); return; }
+  if(typeof Hands === "undefined"){
+    setStatus("Hand-tracking library could not load — check connection, or use the demo hand", "err");
+    $("demoBox").hidden = false;
+    return;
+  }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    setStatus("Camera not available in this browser — use the demo hand", "err");
+    $("demoBox").hidden = false;
+    return;
+  }
+  setStatus("Asking for camera…");
+  navigator.mediaDevices.getUserMedia({video:{facingMode:"user", width:{ideal:960}, height:{ideal:720}}, audio:false})
+    .then(function(s){
+      stream = s; video.srcObject = s;
+      return video.play();
+    })
+    .then(function(){
+      $("placeholder").style.display = "none";
+      $("camBtn").textContent = "Stop camera";
+      if(!hands){
+        hands = new Hands({locateFile:function(f){
+          return "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/" + f;
+        }});
+        hands.setOptions({maxNumHands:1, modelComplexity:1,
+          minDetectionConfidence:0.6, minTrackingConfidence:0.6});
+        hands.onResults(onResults);
+      }
+      setStatus("Loading hand model…", "live");
+      loop();
+    })
+    .catch(function(err){
+      setStatus("Camera blocked (" + (err && err.name ? err.name : "error") + ") — allow camera access, or use the demo hand", "err");
+      $("demoBox").hidden = false;
+    });
+};
+
+/* ================= demo hand ================= */
+var demoTimer = null;
+$("demoBtn").onclick = function(){
+  var box = $("demoBox");
+  box.hidden = !box.hidden;
+  if(!box.hidden) setStatus("Demo hand — tap a letter");
+};
+(function buildDemo(){
+  var box = $("demoLetters");
+  READS_NOW.split("").forEach(function(ch){
+    var b = document.createElement("button");
+    b.textContent = ch; b.setAttribute("aria-label", "Demo letter " + ch);
+    b.onclick = function(){
+      box.querySelectorAll("button").forEach(function(x){ x.classList.remove("on"); });
+      b.classList.add("on");
+      clearInterval(demoTimer);
+      var start = performance.now();
+      demoTimer = setInterval(function(){
+        feedCandidate(ch, null, []);
+        if(performance.now() - start > HOLD_MS + 500){
+          clearInterval(demoTimer);
+          feedCandidate(null);
+          b.classList.remove("on");
+        }
+      }, 60);
+    };
+    box.appendChild(b);
+  });
+})();
+
+/* ================= avatar hand (shaded, FK) =================
+   A palm-facing hand drawn with skin tones and soft shading. Finger curl
+   folds each joint toward the palm (toward the viewer), so a folded finger
+   foreshortens and its tip comes down over the palm — like a real fist —
+   instead of hooking sideways. Poses interpolate so the hand morphs
+   smoothly from letter to letter. */
+var svg = $("avatarSvg");
+var SKIN = {base:"#b57a4a", mid:"#b87e4e", light:"#bc8354", lighter:"#dca878",
+  dark:"#8a552f", pad:"#d8a878", nail:"#e9c6ae",
+  crease:"rgba(101,58,30,.38)", outline:"rgba(80,44,20,.45)"};
+var KNUCKLES = [ /* index..pinky; thumb handled separately */
+  {x:112,y:152,angle:-7, len:[44,30,24],w:29,inward:1},
+  {x:143,y:144,angle:-1, len:[48,34,26],w:30,inward:.3},
+  {x:174,y:148,angle:5,  len:[44,31,24],w:28,inward:-.3},
+  {x:202,y:160,angle:12, len:[34,24,20],w:24,inward:-1}
+];
+var REST_POSE = {pose:[.22,.12,.14,.16,.2],spread:.32,rot:0,crossAmt:0,
+  thumb:-44,under:false,dx:0,dy:0};
+function clonePose(p){
+  return {pose:p.pose.slice(),spread:p.spread,rot:p.rot,crossAmt:p.crossAmt||0,
+    thumb:p.thumb,under:!!p.under,dx:p.dx||0,dy:p.dy||0};
+}
+var currentPose = clonePose(REST_POSE);
+
+function f1(n){ return Math.round(n*10)/10; }
+function lineSVG(p,q,w,color,opacity){
+  return '<line x1="'+f1(p.x)+'" y1="'+f1(p.y)+'" x2="'+f1(q.x)+'" y2="'+f1(q.y)+
+    '" stroke="'+color+'" stroke-width="'+f1(w)+'" stroke-linecap="round"'+
+    (opacity!=null ? ' stroke-opacity="'+opacity+'"' : '')+'/>';
+}
+/* one finger segment: outline, skin, side shadow, top-left highlight */
+function segSVG(p,q,w,fill){
+  var dx=q.x-p.x, dy=q.y-p.y, len=Math.sqrt(dx*dx+dy*dy);
+  var ux=len>.01?dx/len:0, uy=len>.01?dy/len:-1;
+  var px=-uy, py=ux;                       /* perpendicular */
+  if(px>0){ px=-px; py=-py; }              /* highlight side faces the light */
+  var trim=Math.min(5,len*.22);
+  var a={x:p.x+ux*trim,y:p.y+uy*trim}, b={x:q.x-ux*trim,y:q.y-uy*trim};
+  var hi={x1:a.x+px*w*.2,y1:a.y+py*w*.2,x2:b.x+px*w*.2,y2:b.y+py*w*.2};
+  var sh={x1:a.x-px*w*.3,y1:a.y-py*w*.3,x2:b.x-px*w*.3,y2:b.y-py*w*.3};
+  return lineSVG(p,q,w+1.6,SKIN.outline,.3) + lineSVG(p,q,w,fill) +
+    lineSVG({x:sh.x1,y:sh.y1},{x:sh.x2,y:sh.y2},w*.34,SKIN.dark,.12) +
+    lineSVG({x:hi.x1,y:hi.y1},{x:hi.x2,y:hi.y2},w*.34,SKIN.lighter,.18);
+}
+function creaseSVG(pt,angleDeg,w){
+  var a=angleDeg*Math.PI/180;
+  var ux=Math.sin(a), uy=-Math.cos(a), px=Math.cos(a), py=Math.sin(a);
+  var p1={x:pt.x-px*w*.3,y:pt.y-py*w*.3}, p2={x:pt.x+px*w*.3,y:pt.y+py*w*.3};
+  return '<path d="M'+f1(p1.x)+' '+f1(p1.y)+' Q'+f1(pt.x+ux*3)+' '+f1(pt.y+uy*3)+
+    ' '+f1(p2.x)+' '+f1(p2.y)+'" fill="none" stroke="'+SKIN.crease+
+    '" stroke-width="1.6" stroke-linecap="round"/>';
+}
+
+/* finger chain: joints fold toward the viewer, so each segment's projected
+   length is len*cos(cumulative curl) and tips come down over the palm */
+function fingerChain(k,curl,angleDeg){
+  var bends=[82,102,68], cum=0, pts=[], widths=[];
+  var a0=angleDeg*Math.PI/180;
+  var x=k.x-Math.sin(a0)*12, y=k.y+Math.cos(a0)*12;  /* root inside the palm */
+  pts.push({x:x,y:y});
+  for(var i=0;i<3;i++){
+    cum+=curl*bends[i];
+    var a=(angleDeg+k.inward*curl*i*4)*Math.PI/180;
+    var step=k.len[i]*Math.cos(cum*Math.PI/180);
+    x+=Math.sin(a)*step; y-=Math.cos(a)*step;
+    pts.push({x:x,y:y});
+    var depth=1+.1*Math.max(0,Math.sin(cum*Math.PI/180));
+    widths.push(k.w*[1,.9,.8][i]*depth);
+  }
+  return {pts:pts,widths:widths,angle:angleDeg,curl:curl,w:k.w};
+}
+function fingerSVG(ch){
+  var fills=[SKIN.base,SKIN.mid,SKIN.light], html="";
+  if(ch.curl>=.45)  /* soft shadow of the folded finger on the palm */
+    html+=lineSVG({x:ch.pts[0].x+4,y:ch.pts[0].y+6},
+      {x:ch.pts[3].x+4,y:ch.pts[3].y+6},ch.w*.9,"#000000",.18);
+  for(var i=0;i<3;i++) html+=segSVG(ch.pts[i],ch.pts[i+1],ch.widths[i],fills[i]);
+  html+=creaseSVG(ch.pts[1],ch.angle,ch.widths[0]);
+  html+=creaseSVG(ch.pts[2],ch.angle,ch.widths[1]);
+  var a=ch.angle*Math.PI/180, tip=ch.pts[3];
+  var cx=tip.x-Math.sin(a)*4, cy=tip.y+Math.cos(a)*4;
+  html+='<ellipse cx="'+f1(cx)+'" cy="'+f1(cy)+'" rx="'+f1(ch.w*.3)+
+    '" ry="'+f1(ch.w*.4)+'" fill="'+SKIN.pad+'" fill-opacity=".45" transform="rotate('+
+    f1(ch.angle)+' '+f1(cx)+' '+f1(cy)+')"/>';
+  return html;
+}
+
+/* thumb: rises from the thenar mound; direction set per letter, joints bend
+   across the palm as curl rises */
+function thumbChain(curl,angleDeg){
+  var lens=[37,31,25], widths=[34,31,27];
+  var angles=[angleDeg,
+    angleDeg+curl*26-(1-curl)*4,
+    angleDeg+curl*46-(1-curl)*7];
+  var a0=angles[0]*Math.PI/180;
+  var pts=[{x:106-Math.sin(a0)*14,y:226+Math.cos(a0)*14}], x=106, y=226;
+  for(var i=0;i<3;i++){
+    var a=angles[i]*Math.PI/180;
+    x+=Math.sin(a)*lens[i]; y-=Math.cos(a)*lens[i];
+    pts.push({x:x,y:y});
+  }
+  return {pts:pts,widths:widths,angles:angles,curl:curl};
+}
+function thumbSVG(ch){
+  var fills=[SKIN.base,SKIN.mid,SKIN.light], html="";
+  if(ch.curl>=.45)
+    html+=lineSVG({x:ch.pts[0].x+4,y:ch.pts[0].y+6},
+      {x:ch.pts[3].x+4,y:ch.pts[3].y+6},27,"#000000",.18);
+  for(var i=0;i<3;i++) html+=segSVG(ch.pts[i],ch.pts[i+1],ch.widths[i],fills[i]);
+  html+=creaseSVG(ch.pts[1],ch.angles[0],ch.widths[0]);
+  html+=creaseSVG(ch.pts[2],ch.angles[1],ch.widths[1]);
+  var a=ch.angles[2]*Math.PI/180, tip=ch.pts[3];
+  var cx=tip.x-Math.sin(a)*9, cy=tip.y+Math.cos(a)*9;
+  html+='<ellipse cx="'+f1(cx)+'" cy="'+f1(cy)+'" rx="7.5" ry="10.5" fill="'+
+    SKIN.nail+'" fill-opacity="'+(ch.curl>.7?.35:.9)+'" transform="rotate('+
+    f1(ch.angles[2])+' '+f1(cx)+' '+f1(cy)+')"/>';
+  return html;
+}
+
+function palmSVG(){
+  var palm="M112 322 C108 290 100 256 95 220 C90 190 94 164 108 152 "+
+    "C124 140 142 136 158 137 C182 138 202 146 210 162 "+
+    "C217 176 216 198 212 224 C208 258 203 292 204 322 Z";
+  var creases=[
+    "M104 184 C132 173 176 173 205 186",   /* heart line */
+    "M102 208 C136 198 174 200 203 212",   /* head line */
+    "M110 176 C126 204 128 244 114 280",   /* life line around the thumb mound */
+    "M122 294 C146 288 174 288 194 294",   /* wrist creases */
+    "M124 307 C148 302 172 302 192 307"
+  ];
+  var html='<clipPath id="palmClip"><path d="'+palm+'"/></clipPath>'+
+    '<path d="'+palm+'" fill="url(#palmGrad)" stroke="'+SKIN.outline+
+    '" stroke-width="2"/><g clip-path="url(#palmClip)">';
+  html+='<ellipse cx="120" cy="228" rx="25" ry="47" fill="'+SKIN.lighter+
+    '" fill-opacity=".28" transform="rotate(16 120 228)"/>';   /* thumb mound */
+  html+='<ellipse cx="197" cy="222" rx="16" ry="40" fill="'+SKIN.lighter+
+    '" fill-opacity=".16" transform="rotate(-10 197 222)"/>';
+  html+='<ellipse cx="156" cy="205" rx="52" ry="58" fill="'+SKIN.lighter+
+    '" fill-opacity=".13"/>';
+  creases.forEach(function(d){
+    html+='<path d="'+d+'" fill="none" stroke="'+SKIN.crease+
+      '" stroke-width="2.4" stroke-linecap="round"/>';
+  });
+  html+='<path d="'+palm+'" fill="url(#wristShade)"/></g>';
+  return html;
+}
+
+function drawAvatar(p){
+  var offsets=[-30,-10,10,30], chains=[];
+  for(var f=0;f<4;f++){
+    var k=KNUCKLES[f], curl=p.pose[f+1];
+    var angle=k.angle+offsets[f]*p.spread*(1-curl*.65);
+    if(f===0) angle+=17*(p.crossAmt||0);       /* R: index crosses over */
+    if(f===1) angle-=15*(p.crossAmt||0);
+    chains.push(fingerChain(k,curl,angle));
+  }
+  var thumb=thumbChain(p.pose[0],p.thumb);
+  var html='<defs>'+
+    '<radialGradient id="palmGrad" cx="38%" cy="28%" r="85%">'+
+    '<stop offset="0%" stop-color="#d29e6c"/><stop offset="55%" stop-color="#bc814f"/>'+
+    '<stop offset="100%" stop-color="#a06a3e"/></radialGradient>'+
+    '<linearGradient id="wristShade" x1="0" y1="0" x2="0" y2="1">'+
+    '<stop offset="72%" stop-color="rgba(60,32,14,0)"/>'+
+    '<stop offset="100%" stop-color="rgba(60,32,14,.35)"/></linearGradient>'+
+    '<radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">'+
+    '<stop offset="0%" stop-color="rgba(0,0,0,.32)"/>'+
+    '<stop offset="100%" stop-color="rgba(0,0,0,0)"/></radialGradient></defs>';
+  html+='<ellipse cx="156" cy="312" rx="88" ry="10" fill="url(#shadowGrad)"/>';
+  html+='<g transform="translate('+(150+(p.dx||0))+' '+(162+(p.dy||0))+
+    ') rotate('+p.rot+') scale(0.92) translate(-150 -162)">';
+  html+=palmSVG();
+  if(p.under) html+=thumbSVG(thumb);
+  [3,2,1,0].forEach(function(i){ html+=fingerSVG(chains[i]); });
+  if(!p.under) html+=thumbSVG(thumb);
+  html+="</g>";
+  svg.innerHTML=html;
+}
+function lerpPose(a,b,t){
+  var out={pose:[],spread:a.spread+(b.spread-a.spread)*t,
+    rot:a.rot+(b.rot-a.rot)*t,
+    crossAmt:(a.crossAmt||0)+((b.crossAmt||0)-(a.crossAmt||0))*t,
+    thumb:a.thumb+(b.thumb-a.thumb)*t,under:t>.5?b.under:a.under,
+    dx:(a.dx||0)+((b.dx||0)-(a.dx||0))*t,dy:(a.dy||0)+((b.dy||0)-(a.dy||0))*t};
+  for(var i=0;i<5;i++) out.pose[i]=a.pose[i]+(b.pose[i]-a.pose[i])*t;
+  return out;
+}
+var animId=null;
+function animateTo(target,ms,motion){
+  cancelAnimationFrame(animId);
+  var from=currentPose,start=performance.now();
+  function frame(now){
+    var t=Math.min(1,(now-start)/ms);
+    var e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+    currentPose=lerpPose(from,target,e);
+    if(motion==="sweep"){ currentPose.dx=Math.sin(t*Math.PI)*36;
+      currentPose.dy=Math.sin(t*Math.PI)*10; }
+    if(motion==="zigzag"){ currentPose.dx=Math.sin(t*Math.PI*3)*30;
+      currentPose.dy=Math.sin(t*Math.PI)*6; }
+    drawAvatar(currentPose);
+    if(t<1) animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+drawAvatar(currentPose);
+
+/* sign a string, letter by letter */
+var signTimer = null, signing = false;
+function stopSigning(){
+  signing = false; clearTimeout(signTimer);
+  $("stopSignBtn").disabled = true; $("signBtn").disabled = false;
+  $("signProgress").style.width = "0%";
+}
+function signText(text){
+  var letters = text.toUpperCase().split("").filter(function(c){ return LETTERS[c] || c===" "; });
+  if(!letters.length) return;
+  stopSigning(); signing = true;
+  $("stopSignBtn").disabled = false; $("signBtn").disabled = true;
+  var i = 0;
+  function step(){
+    if(!signing) return;
+    if(i >= letters.length){
+      $("avatarLetter").textContent = "✓";
+      $("avatarDesc").textContent = "Done — “" + text.toUpperCase() + "”";
+      animateTo(clonePose(REST_POSE), 500);
+      stopSigning(); return;
+    }
+    var ch = letters[i];
+    $("signProgress").style.width = ((i+1)/letters.length*100) + "%";
+    if(ch === " "){
+      $("avatarLetter").textContent = "␣";
+      $("avatarDesc").textContent = "Space — short pause between words.";
+      animateTo(clonePose(REST_POSE), 350);
+      i++; signTimer = setTimeout(step, 550); return;
+    }
+    var L = LETTERS[ch];
+    $("avatarLetter").textContent = ch;
+    $("avatarDesc").textContent = L.desc;
+    animateTo({pose:L.pose.slice(),spread:L.spread,rot:L.rot,
+      crossAmt:L.cross?1:0,
+      thumb:(typeof L.thumb==="number" ? L.thumb : -58+113*L.pose[0]),
+      under:!!L.under,dx:0,dy:0},
+      L.motion ? 750 : 420, L.motion);
+    i++; signTimer = setTimeout(step, 850);
+  }
+  step();
+}
+$("signBtn").onclick = function(){ signText($("replyInput").value.trim()); };
+$("stopSignBtn").onclick = stopSigning;
+$("replyInput").addEventListener("keydown", function(e){
+  if(e.key === "Enter") signText($("replyInput").value.trim());
+});
+document.querySelectorAll(".quick").forEach(function(b){
+  b.onclick = function(){ $("replyInput").value = b.textContent; signText(b.textContent); };
+});
+
+/* speech recognition (hearing person speaks -> sign) */
+$("micBtn").onclick = function(){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){
+    $("micNote").textContent = "Speech recognition isn't available in this browser — type the reply instead.";
+    return;
+  }
+  var rec = new SR();
+  rec.lang = lang === "bn" ? "bn-BD" : "en-US";
+  rec.interimResults = false;
+  $("micNote").textContent = "Listening… speak now.";
+  rec.onresult = function(e){
+    var text = e.results[0][0].transcript;
+    $("replyInput").value = text;
+    $("micNote").textContent = "Heard: “" + text + "” — signing it now.";
+    signText(text);
+  };
+  rec.onerror = function(e){
+    $("micNote").textContent = "Couldn't hear that (" + e.error + ") — try again or type it.";
+  };
+  rec.start();
+};
+
+/* ================= phrase board ================= */
+(function buildPhrases(){
+  var box = $("phrases");
+  PHRASES.forEach(function(p){
+    var b = document.createElement("button");
+    b.className = "phrase";
+    b.innerHTML = "<b></b><span></span>";
+    b.querySelector("b").textContent = p[0];
+    b.querySelector("span").textContent = p[1];
+    b.onclick = function(){ speak(lang === "bn" ? p[1] : p[0]); };
+    box.appendChild(b);
+  });
+})();
+
+/* ================= alphabet guide ================= */
+(function buildAlpha(){
+  var box = $("alpha");
+  Object.keys(LETTERS).forEach(function(ch){
+    var L = LETTERS[ch];
+    var cell = document.createElement("div");
+    cell.className = "cell";
+    var tag = L.motion ? '<span class="tag motion">Motion</span>'
+      : (READS_NOW.indexOf(ch) >= 0 ? '<span class="tag">Reads now</span>' : "");
+    cell.innerHTML = "<b>" + ch + "</b><p></p>" + tag;
+    cell.querySelector("p").textContent = L.desc.replace(" (Motion letter)","");
+    cell.title = "Tap to see " + ch + " signed";
+    cell.style.cursor = "pointer";
+    cell.onclick = function(){
+      $("replyInput").value = ch; signText(ch);
+      document.querySelector(".avatar-stage").scrollIntoView({behavior:"smooth", block:"center"});
+    };
+    box.appendChild(cell);
+  });
+})();
+
+renderMessage();
+</script>
+<!-- Ishara Agent wiring (Hack-mas Day 2): thin client for the 3 demo beats.
+     Loads after the prototype script so it can wrap speakBtn/micBtn handlers.
+     If the agent is offline, the prototype's own browser voice/mic is used. -->
+<script src="agent.js"></script>
+</body>
+</html>
