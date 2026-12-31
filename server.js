@@ -8,9 +8,10 @@
 //   the credential, so NO key is sent from this code.
 //   Locally (dev only), leave those unset and set DEEPGRAM_API_KEY /
 //   OPENROUTER_API_KEY instead. Never commit a key or a .env file.
-//   OPENROUTER_MODEL selects the LLM (default openai/gpt-4o-mini). Swap in a
-//   smaller/faster model via env if the understand->speak round trip ever
-//   exceeds the 2s latency budget (see README).
+//   OPENROUTER_MODEL selects the LLM (default openrouter/free — OpenRouter's
+//   auto-router over free models: $0, 50 requests/day on a free account, no
+//   card needed; enough for the demo. Swap in a paid model via env, e.g.
+//   openai/gpt-4o-mini, once credits exist — see README).
 //   SPRITE_URL is the Sprite's public URL, shown on the page footer.
 //   Deepgram models (verified 27 Dec from Deepgram's own docs):
 //   STT: nova-3 supports Bengali (language=bn). Nova-2 Bengali is unverified.
@@ -42,7 +43,7 @@ const OPENROUTER_BASE = OPENROUTER_CONNECTOR_URL || "https://openrouter.ai";
 const TTS_MODEL = process.env.DEEPGRAM_TTS_MODEL || "aura-2-thalia-en";
 const TTS_MODEL_BN = (process.env.DEEPGRAM_TTS_MODEL_BN || "").trim() || null;
 const STT_MODEL = process.env.DEEPGRAM_STT_MODEL || "nova-3";
-const LLM_MODEL = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+const LLM_MODEL = process.env.OPENROUTER_MODEL || "openrouter/free";
 
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DICT_PATH = path.join(__dirname, "data", "dictionary.json");
